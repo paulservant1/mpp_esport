@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { generateCote } from "@/lib/scoring";
+import { computeCotes } from "@/lib/scoring";
 import { submitPrediction } from "@/app/actions/predictions";
 
 const FORMAT_MAX: Record<string, number> = { BO1: 1, BO3: 2, BO5: 3 };
@@ -65,8 +65,12 @@ export default async function PronosPage({
           <h2 className="text-sm uppercase tracking-wide text-neutral-400">{day}</h2>
           {dayMatches.map((match) => {
             const existing = match.predictions[0];
-            const cote = existing?.cote ?? generateCote(session.user.id, match.id);
             const maxScore = FORMAT_MAX[match.format];
+            const { coteA, coteB } =
+              match.coteA !== null && match.coteB !== null
+                ? { coteA: match.coteA, coteB: match.coteB }
+                : computeCotes(match.teamA.eloRating, match.teamB.eloRating);
+            const favoriteIsA = coteA <= coteB;
 
             return (
               <form
@@ -80,11 +84,15 @@ export default async function PronosPage({
                 <div className="flex items-center justify-between text-xs text-neutral-400">
                   <span>{match.format}</span>
                   <span>{timeFormatter.format(match.scheduledAt)}</span>
-                  <span>Ta cote : {cote}</span>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex-1 font-semibold truncate">{match.teamA.name}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold truncate">
+                      {match.teamA.name} {favoriteIsA && <span className="text-yellow-500">★</span>}
+                    </p>
+                    <p className="text-xs text-neutral-400">Si vainqueur : {coteA} pts</p>
+                  </div>
                   <input
                     type="number"
                     name="scoreA"
@@ -104,9 +112,12 @@ export default async function PronosPage({
                     required
                     className="w-14 text-center rounded-lg bg-neutral-800 border border-neutral-700 py-2"
                   />
-                  <span className="flex-1 text-right font-semibold truncate">
-                    {match.teamB.name}
-                  </span>
+                  <div className="flex-1 min-w-0 text-right">
+                    <p className="font-semibold truncate">
+                      {!favoriteIsA && <span className="text-yellow-500">★</span>} {match.teamB.name}
+                    </p>
+                    <p className="text-xs text-neutral-400">Si vainqueur : {coteB} pts</p>
+                  </div>
                 </div>
 
                 <label className="flex items-center gap-2 text-sm text-yellow-400">

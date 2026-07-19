@@ -1,0 +1,182 @@
+import { prisma } from "@/lib/prisma";
+import { getPastMatches, getUpcomingMatches, type PandascoreMatch } from "@/lib/pandascore";
+import { computeCotes } from "@/lib/scoring";
+import { updateElo } from "@/lib/elo";
+
+function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function mapFormat(numberOfGames: number): "BO1" | "BO3" | "BO5" {
+  if (numberOfGames <= 1) return "BO1";
+  if (numberOfGames <= 3) return "BO3";
+  return "BO5";
+}
+
+function scoreFor(match: PandascoreMatch, teamPandascoreId: number): number | null {
+  const result = match.results.find((r) => r.team_id === teamPandascoreId);
+  return result?.score ?? null;
+}
+
+async function upsertTeam(gameId: string, opponent: PandascoreMatch["opponents"][number]) {
+  const { id, name, acronym, image_url } = opponent.opponent;
+  return prisma.team.upsert({
+    where: { pandascoreId: id },
+    update: { name, shortName: acronym ?? name.slice(0, 3).toUpperCase(), logoUrl: image_url },
+    create: {
+      pandascoreId: id,
+      name,
+      shortName: acronym ?? name.slice(0, 3).toUpperCase(),
+      logoUrl: image_url,
+      gameId,
+    },
+  });
+}
+
+async function upsertCompetition(gameId: string, league: PandascoreMatch["league"]) {
+  return prisma.competition.upsert({
+    where: { pandascoreId: league.id },
+    update: { name: league.name },
+    create: {
+      pandascoreId: league.id,
+      slug: `${slugify(league.name)}-${league.id}`,
+      name: league.name,
+      gameId,
+      isLive: true,
+      startDate: new Date(),
+    },
+  });
+}
+
+/**
+ * Importe les matchs terminés d'un jeu : upsert Team/Competition/Match, puis
+ * met à jour les Elo une seule fois par match (garde `eloProcessed`) avant de
+ * passer aux matchs à venir, pour que leurs cotes reflètent les derniers
+ * résultats connus.
+ */
+async function syncPastMatches(gameId: string, videogameSlug: string) {
+  const matches = await getPastMatches(videogameSlug);
+  let imported = 0;
+
+  for (const match of matches) {
+    if (match.status !== "finished") continue;
+    if (match.opponents.length !== 2) continue;
+
+    const [oppA, oppB] = match.opponents;
+    const [teamA, teamB] = await Promise.all([
+      upsertTeam(gameId, oppA),
+      upsertTeam(gameId, oppB),
+    ]);
+    const competition = await upsertCompetition(gameId, match.league);
+
+    const scoreA = scoreFor(match, teamA.pandascoreId!);
+    const scoreB = scoreFor(match, teamB.pandascoreId!);
+    if (scoreA === null || scoreB === null || scoreA === scoreB) continue;
+
+    const existing = await prisma.match.findUnique({ where: { pandascoreId: match.id } });
+    const { coteA, coteB } =
+      existing?.coteA != null && existing?.coteB != null
+        ? { coteA: existing.coteA, coteB: existing.coteB }
+        : computeCotes(teamA.eloRating, teamB.eloRating);
+
+    const saved = await prisma.match.upsert({
+      where: { pandascoreId: match.id },
+      update: {
+        status: "FINISHED",
+        scoreA,
+        scoreB,
+        scheduledAt: match.scheduled_at ? new Date(match.scheduled_at) : undefined,
+      },
+      create: {
+        pandascoreId: match.id,
+        competitionId: competition.id,
+        teamAId: teamA.id,
+        teamBId: teamB.id,
+        format: mapFormat(match.number_of_games),
+        scheduledAt: match.scheduled_at ? new Date(match.scheduled_at) : new Date(),
+        status: "FINISHED",
+        scoreA,
+        scoreB,
+        coteA,
+        coteB,
+      },
+    });
+
+    if (!saved.eloProcessed) {
+      const aWon = scoreA > scoreB;
+      const updated = updateElo(teamA.eloRating, teamB.eloRating, aWon);
+      await Promise.all([
+        prisma.team.update({ where: { id: teamA.id }, data: { eloRating: updated.ratingA } }),
+        prisma.team.update({ where: { id: teamB.id }, data: { eloRating: updated.ratingB } }),
+        prisma.match.update({ where: { id: saved.id }, data: { eloProcessed: true } }),
+      ]);
+    }
+
+    imported += 1;
+  }
+
+  return imported;
+}
+
+async function syncUpcomingMatches(gameId: string, videogameSlug: string) {
+  const matches = await getUpcomingMatches(videogameSlug);
+  let imported = 0;
+
+  for (const match of matches) {
+    if (match.status !== "not_started" && match.status !== "postponed") continue;
+    if (match.opponents.length !== 2) continue;
+    if (!match.scheduled_at) continue;
+
+    const [oppA, oppB] = match.opponents;
+    const [teamA, teamB] = await Promise.all([
+      upsertTeam(gameId, oppA),
+      upsertTeam(gameId, oppB),
+    ]);
+    const competition = await upsertCompetition(gameId, match.league);
+
+    const existing = await prisma.match.findUnique({ where: { pandascoreId: match.id } });
+    const { coteA, coteB } =
+      existing?.coteA != null && existing?.coteB != null
+        ? { coteA: existing.coteA, coteB: existing.coteB }
+        : computeCotes(teamA.eloRating, teamB.eloRating);
+
+    await prisma.match.upsert({
+      where: { pandascoreId: match.id },
+      update: {
+        scheduledAt: new Date(match.scheduled_at),
+      },
+      create: {
+        pandascoreId: match.id,
+        competitionId: competition.id,
+        teamAId: teamA.id,
+        teamBId: teamB.id,
+        format: mapFormat(match.number_of_games),
+        scheduledAt: new Date(match.scheduled_at),
+        status: "SCHEDULED",
+        coteA,
+        coteB,
+      },
+    });
+
+    imported += 1;
+  }
+
+  return imported;
+}
+
+export async function syncGame(gameSlug: string) {
+  const game = await prisma.game.findUnique({ where: { slug: gameSlug } });
+  if (!game) throw new Error(`Jeu inconnu : ${gameSlug}`);
+
+  const pastImported = await syncPastMatches(game.id, gameSlug);
+  const upcomingImported = await syncUpcomingMatches(game.id, gameSlug);
+
+  return { gameSlug, pastImported, upcomingImported };
+}
+
+export const SYNCABLE_GAME_SLUGS = ["valorant", "lol", "csgo"] as const;

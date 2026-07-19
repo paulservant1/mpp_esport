@@ -33,6 +33,7 @@ export default async function ClassementPage({
 
   for (const match of matches) {
     if (match.scoreA === null || match.scoreB === null) continue;
+    if (match.coteA === null || match.coteB === null) continue;
 
     for (const prediction of match.predictions) {
       const points = computePoints({
@@ -40,7 +41,8 @@ export default async function ClassementPage({
         predictedScoreB: prediction.predictedScoreB,
         actualScoreA: match.scoreA,
         actualScoreB: match.scoreB,
-        cote: prediction.cote,
+        coteA: match.coteA,
+        coteB: match.coteB,
         bonusActive: prediction.bonusActive,
       });
       const isExact =

@@ -20,6 +20,7 @@ export default async function ProfilPage() {
   for (const prediction of predictions) {
     if (prediction.match.status !== "FINISHED") continue;
     if (prediction.match.scoreA === null || prediction.match.scoreB === null) continue;
+    if (prediction.match.coteA === null || prediction.match.coteB === null) continue;
 
     finished += 1;
     const points = computePoints({
@@ -27,7 +28,8 @@ export default async function ProfilPage() {
       predictedScoreB: prediction.predictedScoreB,
       actualScoreA: prediction.match.scoreA,
       actualScoreB: prediction.match.scoreB,
-      cote: prediction.cote,
+      coteA: prediction.match.coteA,
+      coteB: prediction.match.coteB,
       bonusActive: prediction.bonusActive,
     });
     totalPoints += points;

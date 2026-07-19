@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { generateCote, isValidSeriesScore } from "@/lib/scoring";
+import { isValidSeriesScore } from "@/lib/scoring";
 
 export async function submitPrediction(formData: FormData) {
   const session = await auth();
@@ -28,22 +28,15 @@ export async function submitPrediction(formData: FormData) {
     throw new Error(`Score invalide pour un format ${match.format}`);
   }
 
-  const existing = await prisma.prediction.findUnique({
-    where: { userId_matchId: { userId: session.user.id, matchId } },
-  });
-
-  const cote = existing?.cote ?? generateCote(session.user.id, matchId);
-
   await prisma.prediction.upsert({
     where: { userId_matchId: { userId: session.user.id, matchId } },
-    update: { predictedScoreA: scoreA, predictedScoreB: scoreB, bonusActive, cote },
+    update: { predictedScoreA: scoreA, predictedScoreB: scoreB, bonusActive },
     create: {
       userId: session.user.id,
       matchId,
       predictedScoreA: scoreA,
       predictedScoreB: scoreB,
       bonusActive,
-      cote,
     },
   });
 

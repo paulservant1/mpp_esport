@@ -50,13 +50,18 @@ export default async function ResultatsPage({
           {dayMatches.map((match) => {
             const prediction = match.predictions[0];
             const points =
-              prediction && match.scoreA !== null && match.scoreB !== null
+              prediction &&
+              match.scoreA !== null &&
+              match.scoreB !== null &&
+              match.coteA !== null &&
+              match.coteB !== null
                 ? computePoints({
                     predictedScoreA: prediction.predictedScoreA,
                     predictedScoreB: prediction.predictedScoreB,
                     actualScoreA: match.scoreA,
                     actualScoreB: match.scoreB,
-                    cote: prediction.cote,
+                    coteA: match.coteA,
+                    coteB: match.coteB,
                     bonusActive: prediction.bonusActive,
                   })
                 : null;
@@ -82,7 +87,14 @@ export default async function ResultatsPage({
 
                 {prediction ? (
                   <div className="flex items-center justify-between text-sm text-neutral-400">
-                    <span>Ma cote : {prediction.cote}</span>
+                    <span>
+                      Cote du vainqueur :{" "}
+                      {match.scoreA !== null && match.scoreB !== null
+                        ? match.scoreA > match.scoreB
+                          ? match.coteA
+                          : match.coteB
+                        : "—"}
+                    </span>
                     <span>
                       Mon prono : {prediction.predictedScoreA} - {prediction.predictedScoreB}
                     </span>

@@ -47,28 +47,31 @@ model Game {
 }
 
 model Team {
-  id        String   @id @default(cuid())
-  name      String
-  shortName String
-  logoUrl   String?
-  game      Game     @relation(fields: [gameId], references: [id])
-  gameId    String
-  matchesA  Match[]  @relation("TeamA")
-  matchesB  Match[]  @relation("TeamB")
+  id            String   @id @default(cuid())
+  name          String
+  shortName     String
+  logoUrl       String?
+  game          Game     @relation(fields: [gameId], references: [id])
+  gameId        String
+  eloRating     Float    @default(1500)
+  pandascoreId  Int?     @unique
+  matchesA      Match[]  @relation("TeamA")
+  matchesB      Match[]  @relation("TeamB")
 
   @@map("teams")
 }
 
 model Competition {
-  id        String    @id @default(cuid())
-  slug      String    @unique
-  name      String
-  game      Game      @relation(fields: [gameId], references: [id])
-  gameId    String
-  isLive    Boolean   @default(false)
-  startDate DateTime
-  endDate   DateTime?
-  matches   Match[]
+  id           String    @id @default(cuid())
+  slug         String    @unique
+  name         String
+  game         Game      @relation(fields: [gameId], references: [id])
+  gameId       String
+  isLive       Boolean   @default(false)
+  startDate    DateTime
+  endDate      DateTime?
+  pandascoreId Int?      @unique
+  matches      Match[]
 
   @@map("competitions")
 }
@@ -86,6 +89,13 @@ model Match {
   status        MatchStatus  @default(SCHEDULED)
   scoreA        Int?
   scoreB        Int?
+  /// Points awarded for correctly picking team A, frozen once the match locks
+  coteA         Int?
+  /// Points awarded for correctly picking team B, frozen once the match locks
+  coteB         Int?
+  /// Whether this match's result has already been applied to the teams' Elo ratings
+  eloProcessed  Boolean      @default(false)
+  pandascoreId  Int?         @unique
   predictions   Prediction[]
 
   @@map("matches")
@@ -99,9 +109,7 @@ model Prediction {
   matchId         String
   predictedScoreA Int
   predictedScoreB Int
-  cote            Int
   bonusActive     Boolean  @default(false)
-  points          Int?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

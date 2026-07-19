@@ -1,6 +1,9 @@
+import { winProbability } from "./elo";
+
 const EXACT_SCORE_BONUS = 20;
 const COTE_MIN = 10;
 const COTE_MAX = 150;
+const ODDS_SCALE = 40;
 
 const FORMAT_WINS: Record<string, number> = { BO1: 1, BO3: 2, BO5: 3 };
 
@@ -14,28 +17,26 @@ export function isValidSeriesScore(format: string, scoreA: number, scoreB: numbe
   return max === winsNeeded && min < winsNeeded;
 }
 
-/**
- * FNV-1a: small changes in the seed (e.g. matchId "...-1" vs "...-2") must
- * still spread across the whole hash, unlike a plain polynomial rolling hash
- * where trailing-character changes barely move the result.
- */
-function fnv1a(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
+function probabilityToPoints(probability: number): number {
+  const raw = ODDS_SCALE / probability;
+  return Math.round(Math.min(COTE_MAX, Math.max(COTE_MIN, raw)));
 }
 
 /**
- * Deterministic pseudo-random "cote" per (user, match) so it's stable across
- * requests without needing to persist a separate odds table.
+ * Points at stake for each side of a match, derived from the teams' Elo
+ * ratings: the underdog (lower win probability) is worth more points than
+ * the favorite, so correctly calling an upset pays off more.
  */
-export function generateCote(userId: string, matchId: string): number {
-  const hash = fnv1a(`${userId}:${matchId}`);
-  const normalized = (hash % 1000) / 1000;
-  return COTE_MIN + Math.round(normalized * (COTE_MAX - COTE_MIN));
+export function computeCotes(
+  ratingA: number,
+  ratingB: number
+): { coteA: number; coteB: number; probA: number } {
+  const probA = winProbability(ratingA, ratingB);
+  return {
+    coteA: probabilityToPoints(probA),
+    coteB: probabilityToPoints(1 - probA),
+    probA,
+  };
 }
 
 export function computePoints(params: {
@@ -43,11 +44,19 @@ export function computePoints(params: {
   predictedScoreB: number;
   actualScoreA: number;
   actualScoreB: number;
-  cote: number;
+  coteA: number;
+  coteB: number;
   bonusActive: boolean;
 }): number {
-  const { predictedScoreA, predictedScoreB, actualScoreA, actualScoreB, cote, bonusActive } =
-    params;
+  const {
+    predictedScoreA,
+    predictedScoreB,
+    actualScoreA,
+    actualScoreB,
+    coteA,
+    coteB,
+    bonusActive,
+  } = params;
 
   const predictedWinnerIsA = predictedScoreA > predictedScoreB;
   const actualWinnerIsA = actualScoreA > actualScoreB;
@@ -55,10 +64,10 @@ export function computePoints(params: {
   let points: number;
   if (predictedWinnerIsA !== actualWinnerIsA) {
     points = 0;
-  } else if (predictedScoreA === actualScoreA && predictedScoreB === actualScoreB) {
-    points = cote + EXACT_SCORE_BONUS;
   } else {
-    points = cote;
+    const cote = actualWinnerIsA ? coteA : coteB;
+    const isExact = predictedScoreA === actualScoreA && predictedScoreB === actualScoreB;
+    points = isExact ? cote + EXACT_SCORE_BONUS : cote;
   }
 
   return bonusActive ? points * 2 : points;

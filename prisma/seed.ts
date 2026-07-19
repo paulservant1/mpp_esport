@@ -1,5 +1,7 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/index.js";
+import { computeCotes } from "../src/lib/scoring";
+import { updateElo } from "../src/lib/elo";
 
 const prisma = new PrismaClient();
 
@@ -8,6 +10,14 @@ function hoursFromNow(hours: number): Date {
 }
 
 async function main() {
+  // Ce seed régénère un jeu de données de démo déterministe à chaque
+  // exécution (cotes/Elo recalculés proprement), donc on repart d'une table
+  // propre plutôt que de dépendre d'upserts partiels fragiles.
+  await prisma.prediction.deleteMany({});
+  await prisma.match.deleteMany({});
+  await prisma.competition.deleteMany({});
+  await prisma.team.deleteMany({});
+
   const passwordHash = await bcrypt.hash("password123", 10);
 
   const demoUsers = await Promise.all(
@@ -41,17 +51,21 @@ async function main() {
     create: { slug: "csgo", name: "CS2", icon: "💣" },
   });
 
-  async function upsertTeams(gameId: string, names: string[]) {
+  // Notes de force initiales (avant tout résultat) pour donner du relief à la
+  // démo : en production ces ratings démarreraient tous à 1500 et se
+  // différencieraient au fil des résultats synchronisés depuis PandaScore.
+  async function upsertTeams(gameId: string, entries: [string, number][]) {
     return Promise.all(
-      names.map((name) =>
+      entries.map(([name, eloRating]) =>
         prisma.team.upsert({
           where: { id: `${gameId}-${name}` },
-          update: {},
+          update: { eloRating },
           create: {
             id: `${gameId}-${name}`,
             name,
             shortName: name.slice(0, 3).toUpperCase(),
             gameId,
+            eloRating,
           },
         })
       )
@@ -59,28 +73,28 @@ async function main() {
   }
 
   const [tlValo, fnc, sen, drx, loud, prx] = await upsertTeams(valorant.id, [
-    "Team Liquid",
-    "Fnatic",
-    "Sentinels",
-    "DRX",
-    "LOUD",
-    "Paper Rex",
+    ["Team Liquid", 1480],
+    ["Fnatic", 1460],
+    ["Sentinels", 1600],
+    ["DRX", 1540],
+    ["LOUD", 1580],
+    ["Paper Rex", 1500],
   ]);
   const [t1, g2lol, jdg, geng, fnclol, mad] = await upsertTeams(lol.id, [
-    "T1",
-    "G2 Esports",
-    "JDG",
-    "Gen.G",
-    "Fnatic",
-    "MAD Lions",
+    ["T1", 1620],
+    ["G2 Esports", 1520],
+    ["JDG", 1560],
+    ["Gen.G", 1590],
+    ["Fnatic", 1480],
+    ["MAD Lions", 1440],
   ]);
   const [navi, vitality, faze, g2cs, astralis, heroic] = await upsertTeams(csgo.id, [
-    "NAVI",
-    "Vitality",
-    "FaZe Clan",
-    "G2",
-    "Astralis",
-    "Heroic",
+    ["NAVI", 1610],
+    ["Vitality", 1630],
+    ["FaZe Clan", 1520],
+    ["G2", 1490],
+    ["Astralis", 1470],
+    ["Heroic", 1530],
   ]);
 
   const valorantComp = await prisma.competition.upsert({
@@ -117,6 +131,11 @@ async function main() {
     },
   });
 
+  /**
+   * Crée un match avec les cotes gelées à partir des Elo *au moment du
+   * match*, puis, s'il est terminé, met à jour les Elo des deux équipes —
+   * exactement le pipeline que suivra la synchronisation PandaScore.
+   */
   async function createMatch(params: {
     id: string;
     competitionId: string;
@@ -128,7 +147,13 @@ async function main() {
     scoreA?: number;
     scoreB?: number;
   }) {
-    return prisma.match.upsert({
+    const [teamA, teamB] = await Promise.all([
+      prisma.team.findUniqueOrThrow({ where: { id: params.teamAId } }),
+      prisma.team.findUniqueOrThrow({ where: { id: params.teamBId } }),
+    ]);
+    const { coteA, coteB } = computeCotes(teamA.eloRating, teamB.eloRating);
+
+    const match = await prisma.match.upsert({
       where: { id: params.id },
       update: {},
       create: {
@@ -141,11 +166,26 @@ async function main() {
         status: params.status,
         scoreA: params.scoreA,
         scoreB: params.scoreB,
+        coteA,
+        coteB,
+        eloProcessed: params.status === "FINISHED",
       },
     });
+
+    if (params.status === "FINISHED" && params.scoreA !== undefined && params.scoreB !== undefined) {
+      const aWon = params.scoreA > params.scoreB;
+      const updated = updateElo(teamA.eloRating, teamB.eloRating, aWon);
+      await Promise.all([
+        prisma.team.update({ where: { id: teamA.id }, data: { eloRating: updated.ratingA } }),
+        prisma.team.update({ where: { id: teamB.id }, data: { eloRating: updated.ratingB } }),
+      ]);
+    }
+
+    return match;
   }
 
-  // Matchs terminés (pour tester Résultats / Classement)
+  // Matchs terminés (traités en premier : ils font évoluer les Elo avant que
+  // les cotes des matchs à venir ne soient calculées)
   const finishedValo1 = await createMatch({
     id: "match-valo-finished-1",
     competitionId: valorantComp.id,
@@ -238,17 +278,17 @@ async function main() {
 
   // Pronos de démo sur les matchs terminés, pour peupler le classement
   const predictionSeeds = [
-    { userId: demoUser.id, matchId: finishedValo1.id, a: 2, b: 1, cote: 60, bonus: false },
-    { userId: faker1.id, matchId: finishedValo1.id, a: 2, b: 0, cote: 45, bonus: false },
-    { userId: faker2.id, matchId: finishedValo1.id, a: 1, b: 2, cote: 90, bonus: false },
+    { userId: demoUser.id, matchId: finishedValo1.id, a: 2, b: 1, bonus: false },
+    { userId: faker1.id, matchId: finishedValo1.id, a: 2, b: 0, bonus: false },
+    { userId: faker2.id, matchId: finishedValo1.id, a: 1, b: 2, bonus: false },
 
-    { userId: demoUser.id, matchId: finishedLol1.id, a: 3, b: 1, cote: 55, bonus: true },
-    { userId: faker1.id, matchId: finishedLol1.id, a: 3, b: 2, cote: 70, bonus: false },
-    { userId: faker2.id, matchId: finishedLol1.id, a: 2, b: 3, cote: 40, bonus: false },
+    { userId: demoUser.id, matchId: finishedLol1.id, a: 3, b: 1, bonus: true },
+    { userId: faker1.id, matchId: finishedLol1.id, a: 3, b: 2, bonus: false },
+    { userId: faker2.id, matchId: finishedLol1.id, a: 2, b: 3, bonus: false },
 
-    { userId: demoUser.id, matchId: finishedCsgo1.id, a: 1, b: 2, cote: 80, bonus: false },
-    { userId: faker1.id, matchId: finishedCsgo1.id, a: 2, b: 1, cote: 65, bonus: false },
-    { userId: faker2.id, matchId: finishedCsgo1.id, a: 0, b: 2, cote: 50, bonus: false },
+    { userId: demoUser.id, matchId: finishedCsgo1.id, a: 1, b: 2, bonus: false },
+    { userId: faker1.id, matchId: finishedCsgo1.id, a: 2, b: 1, bonus: false },
+    { userId: faker2.id, matchId: finishedCsgo1.id, a: 0, b: 2, bonus: false },
   ];
 
   for (const p of predictionSeeds) {
@@ -260,7 +300,6 @@ async function main() {
         matchId: p.matchId,
         predictedScoreA: p.a,
         predictedScoreB: p.b,
-        cote: p.cote,
         bonusActive: p.bonus,
       },
     });

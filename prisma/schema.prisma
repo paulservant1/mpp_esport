@@ -1,0 +1,110 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MatchFormat {
+  BO1
+  BO3
+  BO5
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  passwordHash String
+  image        String?
+  createdAt    DateTime     @default(now())
+  predictions  Prediction[]
+
+  @@map("users")
+}
+
+model Game {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  name         String
+  icon         String?
+  teams        Team[]
+  competitions Competition[]
+
+  @@map("games")
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  shortName String
+  logoUrl   String?
+  game      Game     @relation(fields: [gameId], references: [id])
+  gameId    String
+  matchesA  Match[]  @relation("TeamA")
+  matchesB  Match[]  @relation("TeamB")
+
+  @@map("teams")
+}
+
+model Competition {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String
+  game      Game      @relation(fields: [gameId], references: [id])
+  gameId    String
+  isLive    Boolean   @default(false)
+  startDate DateTime
+  endDate   DateTime?
+  matches   Match[]
+
+  @@map("competitions")
+}
+
+model Match {
+  id            String       @id @default(cuid())
+  competition   Competition  @relation(fields: [competitionId], references: [id])
+  competitionId String
+  teamA         Team         @relation("TeamA", fields: [teamAId], references: [id])
+  teamAId       String
+  teamB         Team         @relation("TeamB", fields: [teamBId], references: [id])
+  teamBId       String
+  format        MatchFormat  @default(BO3)
+  scheduledAt   DateTime
+  status        MatchStatus  @default(SCHEDULED)
+  scoreA        Int?
+  scoreB        Int?
+  predictions   Prediction[]
+
+  @@map("matches")
+}
+
+model Prediction {
+  id              String   @id @default(cuid())
+  user            User     @relation(fields: [userId], references: [id])
+  userId          String
+  match           Match    @relation(fields: [matchId], references: [id])
+  matchId         String
+  predictedScoreA Int
+  predictedScoreB Int
+  cote            Int
+  bonusActive     Boolean  @default(false)
+  points          Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, matchId])
+  @@map("predictions")
+}

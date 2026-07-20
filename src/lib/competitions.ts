@@ -3,23 +3,31 @@ import { isMajorCompetition } from "@/lib/majorCompetitions";
 
 export type CompetitionOption = { id: string; slug: string; name: string };
 
+/** On ne montre les matchs à venir que dans cette fenêtre (~2 mois) : un
+ *  match programmé dans 6 mois n'est pas pertinent à pronostiquer maintenant. */
+export const UPCOMING_HORIZON_DAYS = 60;
+
 /**
  * Compétitions majeures d'un jeu qui ont au moins un match pertinent pour la
  * vue demandée, triées par pertinence : la compétition dont le prochain
- * match arrive le plus tôt en premier (SCHEDULED), ou celle dont le dernier
- * résultat est le plus récent (FINISHED). Les ligues mineures/régionales
- * remontées par PandaScore sont filtrées (voir majorCompetitions.ts).
+ * match arrive le plus tôt en premier (SCHEDULED, dans les 2 prochains
+ * mois), ou celle dont le dernier résultat est le plus récent (FINISHED).
+ * Les ligues mineures/régionales remontées par PandaScore sont filtrées
+ * (voir majorCompetitions.ts).
  */
 export async function getOrderedCompetitions(
   gameId: string,
   gameSlug: string,
   status: "SCHEDULED" | "FINISHED"
 ): Promise<CompetitionOption[]> {
+  const now = new Date();
+  const horizon = new Date(now.getTime() + UPCOMING_HORIZON_DAYS * 24 * 60 * 60 * 1000);
+
   const matches = await prisma.match.findMany({
     where: {
       competition: { gameId },
       status,
-      ...(status === "SCHEDULED" ? { scheduledAt: { gt: new Date() } } : {}),
+      ...(status === "SCHEDULED" ? { scheduledAt: { gt: now, lte: horizon } } : {}),
     },
     select: { competition: { select: { id: true, slug: true, name: true } } },
     orderBy: { scheduledAt: status === "SCHEDULED" ? "asc" : "desc" },

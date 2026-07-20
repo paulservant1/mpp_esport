@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { computeCotes } from "@/lib/scoring";
-import { getOrderedCompetitions } from "@/lib/competitions";
+import { getOrderedCompetitions, UPCOMING_HORIZON_DAYS } from "@/lib/competitions";
 import { submitPrediction } from "@/app/actions/predictions";
 import CompetitionSelector from "@/components/CompetitionSelector";
 
@@ -30,10 +30,17 @@ export default async function PronosCompetitionPage({
   const competition = await prisma.competition.findUnique({ where: { slug: competitionSlug } });
   if (!competition || competition.gameId !== game.id) notFound();
 
+  const now = new Date();
+  const horizon = new Date(now.getTime() + UPCOMING_HORIZON_DAYS * 24 * 60 * 60 * 1000);
+
   const [competitions, matches] = await Promise.all([
     getOrderedCompetitions(game.id, gameSlug, "SCHEDULED"),
     prisma.match.findMany({
-      where: { competitionId: competition.id, status: "SCHEDULED", scheduledAt: { gt: new Date() } },
+      where: {
+        competitionId: competition.id,
+        status: "SCHEDULED",
+        scheduledAt: { gt: now, lte: horizon },
+      },
       include: {
         teamA: true,
         teamB: true,

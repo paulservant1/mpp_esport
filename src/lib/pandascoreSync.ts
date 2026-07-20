@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getPastMatches, getUpcomingMatches, type PandascoreMatch } from "@/lib/pandascore";
+import { getPastMatchesDeep, getUpcomingMatches, type PandascoreMatch } from "@/lib/pandascore";
 import { computeCotes } from "@/lib/scoring";
 import { updateElo } from "@/lib/elo";
 
@@ -60,7 +60,10 @@ async function upsertCompetition(gameId: string, league: PandascoreMatch["league
  * résultats connus.
  */
 async function syncPastMatches(gameId: string, videogameSlug: string) {
-  const matches = await getPastMatches(videogameSlug);
+  // Plusieurs pages pour bâtir un historique Elo suffisant dès le premier
+  // sync ; on rejoue les résultats du plus ancien au plus récent pour que
+  // les ratings finaux reflètent correctement la forme actuelle des équipes.
+  const matches = (await getPastMatchesDeep(videogameSlug)).reverse();
   let imported = 0;
 
   for (const match of matches) {

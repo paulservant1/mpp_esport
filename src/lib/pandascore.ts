@@ -54,16 +54,38 @@ async function pandascoreGet<T>(path: string, params: Record<string, string> = {
 }
 
 /** videogameSlug must match our Game.slug: "valorant" | "lol" | "csgo" */
-export function getUpcomingMatches(videogameSlug: string, perPage = 50) {
+export function getUpcomingMatches(videogameSlug: string, page = 1, perPage = 100) {
   return pandascoreGet<PandascoreMatch[]>(`/${videogameSlug}/matches/upcoming`, {
     sort: "scheduled_at",
     per_page: String(perPage),
+    page: String(page),
   });
 }
 
-export function getPastMatches(videogameSlug: string, perPage = 50) {
+export function getPastMatches(videogameSlug: string, page = 1, perPage = 100) {
   return pandascoreGet<PandascoreMatch[]>(`/${videogameSlug}/matches/past`, {
     sort: "-end_at",
     per_page: String(perPage),
+    page: String(page),
   });
+}
+
+/**
+ * Récupère plusieurs pages de matchs passés pour bâtir un historique Elo plus
+ * profond dès le premier sync (sinon les équipes fraîchement importées
+ * restent à égalité 50/50 faute de données). S'arrête dès qu'une page
+ * renvoie moins que `perPage` résultats.
+ */
+export async function getPastMatchesDeep(
+  videogameSlug: string,
+  maxPages = 5,
+  perPage = 100
+): Promise<PandascoreMatch[]> {
+  const all: PandascoreMatch[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const batch = await getPastMatches(videogameSlug, page, perPage);
+    all.push(...batch);
+    if (batch.length < perPage) break;
+  }
+  return all;
 }

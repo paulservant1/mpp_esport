@@ -22,6 +22,9 @@ export type PandascoreMatch = {
   winner_id: number | null;
   videogame: { id: number; name: string; slug: string };
   league: { id: number; name: string };
+  /** L'édition/saison précise (ex. "IEM Katowice 2026") — plus spécifique que `league`
+   *  qui ne désigne que la marque éternelle du tournoi (ex. "IEM"). */
+  serie: { id: number; full_name: string };
 };
 
 function requireToken(): string {
@@ -84,6 +87,25 @@ export async function getPastMatchesDeep(
   const all: PandascoreMatch[] = [];
   for (let page = 1; page <= maxPages; page++) {
     const batch = await getPastMatches(videogameSlug, page, perPage);
+    all.push(...batch);
+    if (batch.length < perPage) break;
+  }
+  return all;
+}
+
+/**
+ * Idem pour les matchs à venir : une seule page (100 matchs, toutes ligues
+ * confondues) peut être saturée par les ligues les plus actives et ne jamais
+ * atteindre une ligue moins fréquente (ex. LCK) triée plus loin par date.
+ */
+export async function getUpcomingMatchesDeep(
+  videogameSlug: string,
+  maxPages = 5,
+  perPage = 100
+): Promise<PandascoreMatch[]> {
+  const all: PandascoreMatch[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const batch = await getUpcomingMatches(videogameSlug, page, perPage);
     all.push(...batch);
     if (batch.length < perPage) break;
   }

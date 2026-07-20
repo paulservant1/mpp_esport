@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { getPastMatchesDeep, getUpcomingMatches, type PandascoreMatch } from "@/lib/pandascore";
+import {
+  getPastMatchesDeep,
+  getUpcomingMatchesDeep,
+  type PandascoreMatch,
+} from "@/lib/pandascore";
 import { computeCotes } from "@/lib/scoring";
 import { updateElo } from "@/lib/elo";
 
@@ -38,14 +42,29 @@ async function upsertTeam(gameId: string, opponent: PandascoreMatch["opponents"]
   });
 }
 
-async function upsertCompetition(gameId: string, league: PandascoreMatch["league"]) {
+/**
+ * On regroupe par `serie` (l'édition précise, ex. "IEM Katowice 2026"), pas
+ * par `league` (la marque éternelle, ex. "IEM") : sinon toutes les éditions
+ * passées et futures d'un même tournoi se retrouvent mélangées dans une
+ * seule "compétition", ce qui donne l'impression de tournois déjà terminés
+ * qui traînent parmi les matchs à venir.
+ */
+async function upsertCompetition(
+  gameId: string,
+  serie: PandascoreMatch["serie"] | null | undefined,
+  league: PandascoreMatch["league"]
+) {
+  // Filet de sécurité si une réponse PandaScore ne fournit pas de `serie`
+  // (cas limite non garanti par la doc) : on retombe sur `league`.
+  const id = serie?.id ?? league.id;
+  const name = serie?.full_name || league.name;
   return prisma.competition.upsert({
-    where: { pandascoreId: league.id },
-    update: { name: league.name },
+    where: { pandascoreId: id },
+    update: { name },
     create: {
-      pandascoreId: league.id,
-      slug: `${slugify(league.name)}-${league.id}`,
-      name: league.name,
+      pandascoreId: id,
+      slug: `${slugify(name)}-${id}`,
+      name,
       gameId,
       isLive: true,
       startDate: new Date(),
@@ -75,7 +94,7 @@ async function syncPastMatches(gameId: string, videogameSlug: string) {
       upsertTeam(gameId, oppA),
       upsertTeam(gameId, oppB),
     ]);
-    const competition = await upsertCompetition(gameId, match.league);
+    const competition = await upsertCompetition(gameId, match.serie, match.league);
 
     const scoreA = scoreFor(match, teamA.pandascoreId!);
     const scoreB = scoreFor(match, teamB.pandascoreId!);
@@ -127,7 +146,7 @@ async function syncPastMatches(gameId: string, videogameSlug: string) {
 }
 
 async function syncUpcomingMatches(gameId: string, videogameSlug: string) {
-  const matches = await getUpcomingMatches(videogameSlug);
+  const matches = await getUpcomingMatchesDeep(videogameSlug);
   let imported = 0;
 
   for (const match of matches) {
@@ -140,7 +159,7 @@ async function syncUpcomingMatches(gameId: string, videogameSlug: string) {
       upsertTeam(gameId, oppA),
       upsertTeam(gameId, oppB),
     ]);
-    const competition = await upsertCompetition(gameId, match.league);
+    const competition = await upsertCompetition(gameId, match.serie, match.league);
 
     const existing = await prisma.match.findUnique({ where: { pandascoreId: match.id } });
     const { coteA, coteB } =

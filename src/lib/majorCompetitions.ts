@@ -8,6 +8,7 @@
 export const MAJOR_COMPETITION_KEYWORDS: Record<string, string[]> = {
   valorant: [
     "VCT",
+    "VCL",
     "Champions Tour",
     "Masters",
     "Champions",
@@ -15,7 +16,16 @@ export const MAJOR_COMPETITION_KEYWORDS: Record<string, string[]> = {
     "Challengers",
     "Ascension",
   ],
-  lol: ["Worlds", "LEC", "LCS", "LCK", "LPL", "MSI", "Mid-Season Invitational"],
+  lol: [
+    "Worlds",
+    "LEC",
+    "LCS",
+    "LCK",
+    "LPL",
+    "MSI",
+    "Mid-Season Invitational",
+    "Champions Korea",
+  ],
   csgo: ["IEM", "ESL Pro League", "BLAST", "Major", "PGL", "CCT"],
 };
 

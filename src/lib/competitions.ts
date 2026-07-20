@@ -1,0 +1,37 @@
+import { prisma } from "@/lib/prisma";
+import { isMajorCompetition } from "@/lib/majorCompetitions";
+
+export type CompetitionOption = { id: string; slug: string; name: string };
+
+/**
+ * Compétitions majeures d'un jeu qui ont au moins un match pertinent pour la
+ * vue demandée, triées par pertinence : la compétition dont le prochain
+ * match arrive le plus tôt en premier (SCHEDULED), ou celle dont le dernier
+ * résultat est le plus récent (FINISHED). Les ligues mineures/régionales
+ * remontées par PandaScore sont filtrées (voir majorCompetitions.ts).
+ */
+export async function getOrderedCompetitions(
+  gameId: string,
+  gameSlug: string,
+  status: "SCHEDULED" | "FINISHED"
+): Promise<CompetitionOption[]> {
+  const matches = await prisma.match.findMany({
+    where: {
+      competition: { gameId },
+      status,
+      ...(status === "SCHEDULED" ? { scheduledAt: { gt: new Date() } } : {}),
+    },
+    select: { competition: { select: { id: true, slug: true, name: true } } },
+    orderBy: { scheduledAt: status === "SCHEDULED" ? "asc" : "desc" },
+  });
+
+  const seen = new Set<string>();
+  const ordered: CompetitionOption[] = [];
+  for (const match of matches) {
+    if (seen.has(match.competition.id)) continue;
+    seen.add(match.competition.id);
+    if (!isMajorCompetition(gameSlug, match.competition.name)) continue;
+    ordered.push(match.competition);
+  }
+  return ordered;
+}

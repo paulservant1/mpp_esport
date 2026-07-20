@@ -1,19 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { computeCotes } from "@/lib/scoring";
-import { submitPrediction } from "@/app/actions/predictions";
+import { getOrderedCompetitions } from "@/lib/competitions";
 
-const FORMAT_MAX: Record<string, number> = { BO1: 1, BO3: 2, BO5: 3 };
-
-const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-const timeFormatter = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
-
-export default async function PronosPage({
+export default async function PronosGameIndex({
   params,
 }: {
   params: Promise<{ game: string }>;
@@ -25,121 +15,15 @@ export default async function PronosPage({
   const game = await prisma.game.findUnique({ where: { slug: gameSlug } });
   if (!game) notFound();
 
-  // Toutes les compétitions confondues : avec la synchro PandaScore, un jeu
-  // a en général plusieurs ligues en parallèle (régions, tiers...). On ne
-  // privilégie pas une compétition en particulier, et on écarte les matchs
-  // dont l'horaire est déjà passé (résultat pas encore re-synchronisé).
-  const matches = await prisma.match.findMany({
-    where: {
-      competition: { gameId: game.id },
-      status: "SCHEDULED",
-      scheduledAt: { gt: new Date() },
-    },
-    include: {
-      teamA: true,
-      teamB: true,
-      competition: true,
-      predictions: { where: { userId: session.user.id } },
-    },
-    orderBy: { scheduledAt: "asc" },
-    take: 40,
-  });
-
-  const grouped = new Map<string, typeof matches>();
-  for (const match of matches) {
-    const day = dayFormatter.format(match.scheduledAt);
-    grouped.set(day, [...(grouped.get(day) ?? []), match]);
+  const competitions = await getOrderedCompetitions(game.id, gameSlug, "SCHEDULED");
+  if (competitions.length > 0) {
+    redirect(`/pronos/${gameSlug}/${competitions[0].slug}`);
   }
 
   return (
-    <div className="p-4 space-y-6 max-w-2xl mx-auto">
-      <h1 className="text-xl font-bold">Mes Pronos</h1>
-      {matches.length === 0 && (
-        <p className="text-neutral-400">Aucun match à pronostiquer pour le moment.</p>
-      )}
-
-      {[...grouped.entries()].map(([day, dayMatches]) => (
-        <section key={day} className="space-y-3">
-          <h2 className="text-sm uppercase tracking-wide text-neutral-400">{day}</h2>
-          {dayMatches.map((match) => {
-            const existing = match.predictions[0];
-            const maxScore = FORMAT_MAX[match.format];
-            const { coteA, coteB } =
-              match.coteA !== null && match.coteB !== null
-                ? { coteA: match.coteA, coteB: match.coteB }
-                : computeCotes(match.teamA.eloRating, match.teamB.eloRating);
-            const favoriteIsA = coteA <= coteB;
-
-            return (
-              <form
-                key={match.id}
-                action={submitPrediction}
-                className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-3"
-              >
-                <input type="hidden" name="matchId" value={match.id} />
-                <input type="hidden" name="gameSlug" value={gameSlug} />
-
-                <div className="flex items-center justify-between text-xs text-neutral-400">
-                  <span className="truncate">{match.competition.name}</span>
-                  <span>{match.format}</span>
-                  <span>{timeFormatter.format(match.scheduledAt)}</span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold truncate">
-                      {match.teamA.name} {favoriteIsA && <span className="text-yellow-500">★</span>}
-                    </p>
-                    <p className="text-xs text-neutral-400">Si vainqueur : {coteA} pts</p>
-                  </div>
-                  <input
-                    type="number"
-                    name="scoreA"
-                    min={0}
-                    max={maxScore}
-                    defaultValue={existing?.predictedScoreA}
-                    required
-                    className="w-14 text-center rounded-lg bg-neutral-800 border border-neutral-700 py-2"
-                  />
-                  <span className="text-neutral-500">:</span>
-                  <input
-                    type="number"
-                    name="scoreB"
-                    min={0}
-                    max={maxScore}
-                    defaultValue={existing?.predictedScoreB}
-                    required
-                    className="w-14 text-center rounded-lg bg-neutral-800 border border-neutral-700 py-2"
-                  />
-                  <div className="flex-1 min-w-0 text-right">
-                    <p className="font-semibold truncate">
-                      {!favoriteIsA && <span className="text-yellow-500">★</span>} {match.teamB.name}
-                    </p>
-                    <p className="text-xs text-neutral-400">Si vainqueur : {coteB} pts</p>
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-sm text-yellow-400">
-                  <input
-                    type="checkbox"
-                    name="bonusActive"
-                    defaultChecked={existing?.bonusActive}
-                    className="accent-yellow-500"
-                  />
-                  Bonus x2
-                </label>
-
-                <button
-                  type="submit"
-                  className="w-full bg-yellow-500 text-black font-semibold rounded-lg py-2"
-                >
-                  {existing ? "Mettre à jour" : "Valider le prono"}
-                </button>
-              </form>
-            );
-          })}
-        </section>
-      ))}
+    <div className="p-4 max-w-2xl mx-auto">
+      <h1 className="text-xl font-bold mb-4">Mes Pronos</h1>
+      <p className="text-neutral-400">Aucun match à pronostiquer pour le moment.</p>
     </div>
   );
 }

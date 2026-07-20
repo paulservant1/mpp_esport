@@ -11,6 +11,7 @@ export async function submitPrediction(formData: FormData) {
 
   const matchId = formData.get("matchId") as string;
   const gameSlug = formData.get("gameSlug") as string;
+  const competitionSlug = formData.get("competitionSlug") as string | null;
   const scoreA = Number(formData.get("scoreA"));
   const scoreB = Number(formData.get("scoreB"));
   const bonusActive = formData.get("bonusActive") === "on";
@@ -40,5 +41,7 @@ export async function submitPrediction(formData: FormData) {
     },
   });
 
-  revalidatePath(`/pronos/${gameSlug}`);
+  revalidatePath(
+    competitionSlug ? `/pronos/${gameSlug}/${competitionSlug}` : `/pronos/${gameSlug}`
+  );
 }

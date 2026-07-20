@@ -1,15 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { computePoints } from "@/lib/scoring";
+import { getOrderedCompetitions } from "@/lib/competitions";
 
-const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
-export default async function ResultatsPage({
+export default async function ResultatsGameIndex({
   params,
 }: {
   params: Promise<{ game: string }>;
@@ -21,102 +15,15 @@ export default async function ResultatsPage({
   const game = await prisma.game.findUnique({ where: { slug: gameSlug } });
   if (!game) notFound();
 
-  const matches = await prisma.match.findMany({
-    where: { competition: { gameId: game.id }, status: "FINISHED" },
-    include: {
-      teamA: true,
-      teamB: true,
-      competition: true,
-      predictions: { where: { userId: session.user.id } },
-    },
-    orderBy: { scheduledAt: "desc" },
-    take: 50,
-  });
-
-  const grouped = new Map<string, typeof matches>();
-  for (const match of matches) {
-    const day = dayFormatter.format(match.scheduledAt);
-    grouped.set(day, [...(grouped.get(day) ?? []), match]);
+  const competitions = await getOrderedCompetitions(game.id, gameSlug, "FINISHED");
+  if (competitions.length > 0) {
+    redirect(`/resultats/${gameSlug}/${competitions[0].slug}`);
   }
 
   return (
-    <div className="p-4 space-y-6 max-w-2xl mx-auto">
-      <h1 className="text-xl font-bold">Résultats</h1>
-      {matches.length === 0 && (
-        <p className="text-neutral-400">Aucun résultat disponible pour le moment.</p>
-      )}
-
-      {[...grouped.entries()].map(([day, dayMatches]) => (
-        <section key={day} className="space-y-3">
-          <h2 className="text-sm uppercase tracking-wide text-neutral-400">{day}</h2>
-          {dayMatches.map((match) => {
-            const prediction = match.predictions[0];
-            const points =
-              prediction &&
-              match.scoreA !== null &&
-              match.scoreB !== null &&
-              match.coteA !== null &&
-              match.coteB !== null
-                ? computePoints({
-                    predictedScoreA: prediction.predictedScoreA,
-                    predictedScoreB: prediction.predictedScoreB,
-                    actualScoreA: match.scoreA,
-                    actualScoreB: match.scoreB,
-                    coteA: match.coteA,
-                    coteB: match.coteB,
-                    bonusActive: prediction.bonusActive,
-                  })
-                : null;
-            const isExact =
-              prediction &&
-              prediction.predictedScoreA === match.scoreA &&
-              prediction.predictedScoreB === match.scoreB;
-
-            return (
-              <div
-                key={match.id}
-                className={`bg-neutral-900 border rounded-xl p-4 space-y-2 ${
-                  isExact ? "border-yellow-500" : "border-neutral-800"
-                }`}
-              >
-                <p className="text-xs text-neutral-500 truncate">{match.competition.name}</p>
-                <div className="flex items-center justify-between font-semibold">
-                  <span>{match.teamA.name}</span>
-                  <span className="text-lg">
-                    {match.scoreA} : {match.scoreB}
-                  </span>
-                  <span>{match.teamB.name}</span>
-                </div>
-
-                {prediction ? (
-                  <div className="flex items-center justify-between text-sm text-neutral-400">
-                    <span>
-                      Cote du vainqueur :{" "}
-                      {match.scoreA !== null && match.scoreB !== null
-                        ? match.scoreA > match.scoreB
-                          ? match.coteA
-                          : match.coteB
-                        : "—"}
-                    </span>
-                    <span>
-                      Mon prono : {prediction.predictedScoreA} - {prediction.predictedScoreB}
-                    </span>
-                    <span
-                      className={`font-bold ${
-                        points && points > 0 ? "text-yellow-400" : "text-neutral-500"
-                      }`}
-                    >
-                      {points ?? 0} pt{(points ?? 0) > 1 ? "s" : ""}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-sm text-neutral-500">Aucun prono soumis</p>
-                )}
-              </div>
-            );
-          })}
-        </section>
-      ))}
+    <div className="p-4 max-w-2xl mx-auto">
+      <h1 className="text-xl font-bold mb-4">Résultats</h1>
+      <p className="text-neutral-400">Aucun résultat disponible pour le moment.</p>
     </div>
   );
 }

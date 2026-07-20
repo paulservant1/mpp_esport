@@ -26,9 +26,11 @@ export default async function ResultatsPage({
     include: {
       teamA: true,
       teamB: true,
+      competition: true,
       predictions: { where: { userId: session.user.id } },
     },
     orderBy: { scheduledAt: "desc" },
+    take: 50,
   });
 
   const grouped = new Map<string, typeof matches>();
@@ -77,6 +79,7 @@ export default async function ResultatsPage({
                   isExact ? "border-yellow-500" : "border-neutral-800"
                 }`}
               >
+                <p className="text-xs text-neutral-500 truncate">{match.competition.name}</p>
                 <div className="flex items-center justify-between font-semibold">
                   <span>{match.teamA.name}</span>
                   <span className="text-lg">

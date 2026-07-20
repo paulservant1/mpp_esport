@@ -25,22 +25,25 @@ export default async function PronosPage({
   const game = await prisma.game.findUnique({ where: { slug: gameSlug } });
   if (!game) notFound();
 
-  const competition = await prisma.competition.findFirst({
-    where: { gameId: game.id },
-    orderBy: [{ isLive: "desc" }, { startDate: "desc" }],
+  // Toutes les compétitions confondues : avec la synchro PandaScore, un jeu
+  // a en général plusieurs ligues en parallèle (régions, tiers...). On ne
+  // privilégie pas une compétition en particulier, et on écarte les matchs
+  // dont l'horaire est déjà passé (résultat pas encore re-synchronisé).
+  const matches = await prisma.match.findMany({
+    where: {
+      competition: { gameId: game.id },
+      status: "SCHEDULED",
+      scheduledAt: { gt: new Date() },
+    },
+    include: {
+      teamA: true,
+      teamB: true,
+      competition: true,
+      predictions: { where: { userId: session.user.id } },
+    },
+    orderBy: { scheduledAt: "asc" },
+    take: 40,
   });
-
-  const matches = competition
-    ? await prisma.match.findMany({
-        where: { competitionId: competition.id, status: "SCHEDULED" },
-        include: {
-          teamA: true,
-          teamB: true,
-          predictions: { where: { userId: session.user.id } },
-        },
-        orderBy: { scheduledAt: "asc" },
-      })
-    : [];
 
   const grouped = new Map<string, typeof matches>();
   for (const match of matches) {
@@ -50,13 +53,8 @@ export default async function PronosPage({
 
   return (
     <div className="p-4 space-y-6 max-w-2xl mx-auto">
-      <h1 className="text-xl font-bold">
-        Mes Pronos {competition ? `— ${competition.name}` : ""}
-      </h1>
-      {!competition && (
-        <p className="text-neutral-400">Aucune compétition en cours pour ce jeu.</p>
-      )}
-      {competition && matches.length === 0 && (
+      <h1 className="text-xl font-bold">Mes Pronos</h1>
+      {matches.length === 0 && (
         <p className="text-neutral-400">Aucun match à pronostiquer pour le moment.</p>
       )}
 
@@ -82,6 +80,7 @@ export default async function PronosPage({
                 <input type="hidden" name="gameSlug" value={gameSlug} />
 
                 <div className="flex items-center justify-between text-xs text-neutral-400">
+                  <span className="truncate">{match.competition.name}</span>
                   <span>{match.format}</span>
                   <span>{timeFormatter.format(match.scheduledAt)}</span>
                 </div>

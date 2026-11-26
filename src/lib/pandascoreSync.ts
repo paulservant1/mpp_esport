@@ -202,3 +202,29 @@ export async function syncGame(gameSlug: string) {
 }
 
 export const SYNCABLE_GAME_SLUGS = ["valorant", "lol", "csgo"] as const;
+
+export type SyncGameResult =
+  | { gameSlug: string; status: "ok"; pastImported: number; upcomingImported: number }
+  | { gameSlug: string; status: "error"; error: string };
+
+/**
+ * Synchronise tous les jeux l'un après l'autre ; un échec sur un jeu
+ * (rate limit, ligue sans données, etc.) ne doit pas empêcher les autres de
+ * se synchroniser.
+ */
+export async function syncAllGames(): Promise<SyncGameResult[]> {
+  const results: SyncGameResult[] = [];
+  for (const gameSlug of SYNCABLE_GAME_SLUGS) {
+    try {
+      const { pastImported, upcomingImported } = await syncGame(gameSlug);
+      results.push({ gameSlug, status: "ok", pastImported, upcomingImported });
+    } catch (error) {
+      results.push({
+        gameSlug,
+        status: "error",
+        error: error instanceof Error ? error.message : "Erreur inconnue",
+      });
+    }
+  }
+  return results;
+}

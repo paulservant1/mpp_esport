@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { syncGame, SYNCABLE_GAME_SLUGS } from "@/lib/pandascoreSync";
+import { syncAllGames } from "@/lib/pandascoreSync";
 
 export async function POST(request: Request) {
   const secret = process.env.SYNC_SECRET;
@@ -10,14 +10,6 @@ export async function POST(request: Request) {
     }
   }
 
-  try {
-    const results = [];
-    for (const gameSlug of SYNCABLE_GAME_SLUGS) {
-      results.push(await syncGame(gameSlug));
-    }
-    return NextResponse.json({ results });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erreur inconnue";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+  const results = await syncAllGames();
+  return NextResponse.json({ results });
 }

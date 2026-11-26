@@ -12,28 +12,31 @@ export default function BottomNav() {
   const activeSection = segments[0];
 
   const items = [
-    { label: "Mes Pronos", href: `/pronos/${currentSlug}`, match: "pronos" },
-    { label: "Résultats", href: `/resultats/${currentSlug}`, match: "resultats" },
-    { label: "Classement", href: `/classement/${currentSlug}`, match: "classement" },
-    { label: "Profil", href: "/profil", match: "profil" },
+    { label: "Mes Pronos", icon: "🎯", href: `/pronos/${currentSlug}`, match: "pronos" },
+    { label: "Résultats", icon: "📊", href: `/resultats/${currentSlug}`, match: "resultats" },
+    { label: "Classement", icon: "🏆", href: `/classement/${currentSlug}`, match: "classement" },
+    { label: "Profil", icon: "👤", href: "/profil", match: "profil" },
   ];
 
   return (
-    <nav className="fixed bottom-0 inset-x-0 bg-neutral-900 border-t border-neutral-800 flex justify-around py-2 z-10">
-      {items.map((item) => {
-        const isActive = activeSection === item.match;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`flex flex-col items-center text-xs px-3 py-1 rounded ${
-              isActive ? "text-yellow-400" : "text-neutral-400"
-            }`}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav className="fixed bottom-0 inset-x-0 bg-neutral-900 border-t border-neutral-800 z-10">
+      <div className="max-w-md mx-auto flex items-center justify-between px-2 py-2">
+        {items.map((item) => {
+          const isActive = activeSection === item.match;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center gap-0.5 rounded-lg px-4 py-1.5 text-xs transition-colors ${
+                isActive ? "bg-neutral-800 text-yellow-400" : "text-neutral-400"
+              }`}
+            >
+              <span className="text-base leading-none">{item.icon}</span>
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }

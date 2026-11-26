@@ -24,13 +24,15 @@ enum MatchStatus {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  name         String
-  email        String       @unique
-  passwordHash String
-  image        String?
-  createdAt    DateTime     @default(now())
-  predictions  Prediction[]
+  id                 String             @id @default(cuid())
+  name               String
+  email              String             @unique
+  passwordHash       String
+  image              String?
+  createdAt          DateTime           @default(now())
+  predictions        Prediction[]
+  ownedLeagues       League[]           @relation("LeagueOwner")
+  leagueMemberships  LeagueMembership[]
 
   @@map("users")
 }
@@ -72,6 +74,7 @@ model Competition {
   endDate      DateTime?
   pandascoreId Int?      @unique
   matches      Match[]
+  leagues      League[]
 
   @@map("competitions")
 }
@@ -115,4 +118,32 @@ model Prediction {
 
   @@unique([userId, matchId])
   @@map("predictions")
+}
+
+/// Une ligue privée entre joueurs, toujours liée à une seule compétition :
+/// pour suivre une autre compétition entre amis, il faut créer une autre ligue.
+model League {
+  id            String             @id @default(cuid())
+  name          String
+  inviteCode    String             @unique
+  competition   Competition        @relation(fields: [competitionId], references: [id])
+  competitionId String
+  owner         User               @relation("LeagueOwner", fields: [ownerId], references: [id])
+  ownerId       String
+  createdAt     DateTime           @default(now())
+  members       LeagueMembership[]
+
+  @@map("leagues")
+}
+
+model LeagueMembership {
+  id       String   @id @default(cuid())
+  league   League   @relation(fields: [leagueId], references: [id])
+  leagueId String
+  user     User     @relation(fields: [userId], references: [id])
+  userId   String
+  joinedAt DateTime @default(now())
+
+  @@unique([leagueId, userId])
+  @@map("league_memberships")
 }

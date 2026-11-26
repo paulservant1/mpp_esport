@@ -12,22 +12,23 @@ export default function BottomNav() {
   const activeSection = segments[0];
 
   const items = [
-    { label: "Mes Pronos", icon: "🎯", href: `/pronos/${currentSlug}`, match: "pronos" },
+    { label: "Pronos", icon: "🎯", href: `/pronos/${currentSlug}`, match: "pronos" },
     { label: "Résultats", icon: "📊", href: `/resultats/${currentSlug}`, match: "resultats" },
     { label: "Classement", icon: "🏆", href: `/classement/${currentSlug}`, match: "classement" },
+    { label: "Ligues", icon: "👥", href: "/ligues", match: "ligues" },
     { label: "Profil", icon: "👤", href: "/profil", match: "profil" },
   ];
 
   return (
     <nav className="fixed bottom-0 inset-x-0 bg-neutral-900 border-t border-neutral-800 z-10">
-      <div className="max-w-md mx-auto flex items-center justify-between px-2 py-2">
+      <div className="max-w-md mx-auto flex items-center justify-between px-1 py-2">
         {items.map((item) => {
           const isActive = activeSection === item.match;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 rounded-lg px-4 py-1.5 text-xs transition-colors ${
+              className={`flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
                 isActive ? "bg-neutral-800 text-yellow-400" : "text-neutral-400"
               }`}
             >

@@ -57,17 +57,32 @@ async function upsertCompetition(
   // Filet de sécurité si une réponse PandaScore ne fournit pas de `serie`
   // (cas limite non garanti par la doc) : on retombe sur `league`.
   const id = serie?.id ?? league.id;
-  const name = serie?.full_name || league.name;
+  // Certaines series n'ont qu'un nom générique (ex. "2026" pour une ligue
+  // dont le nom complet n'inclut pas la marque) : on préfixe par la ligue
+  // si elle n'y figure pas déjà, pour distinguer les compétitions entre
+  // elles (ex. "LCK 2026" plutôt que juste "2026").
+  const serieName = serie?.full_name?.trim() || "";
+  const name =
+    serieName && serieName.toLowerCase().includes(league.name.toLowerCase())
+      ? serieName
+      : serieName
+        ? `${league.name} ${serieName}`
+        : league.name;
+
+  const startDate = serie?.begin_at ? new Date(serie.begin_at) : new Date();
+  const endDate = serie?.end_at ? new Date(serie.end_at) : null;
+
   return prisma.competition.upsert({
     where: { pandascoreId: id },
-    update: { name },
+    update: { name, startDate, endDate },
     create: {
       pandascoreId: id,
       slug: `${slugify(name)}-${id}`,
       name,
       gameId,
       isLive: true,
-      startDate: new Date(),
+      startDate,
+      endDate,
     },
   });
 }

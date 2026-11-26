@@ -24,7 +24,7 @@ export type PandascoreMatch = {
   league: { id: number; name: string };
   /** L'édition/saison précise (ex. "IEM Katowice 2026") — plus spécifique que `league`
    *  qui ne désigne que la marque éternelle du tournoi (ex. "IEM"). */
-  serie: { id: number; full_name: string };
+  serie: { id: number; full_name: string; begin_at: string | null; end_at: string | null };
 };
 
 function requireToken(): string {

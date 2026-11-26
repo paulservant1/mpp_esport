@@ -2,9 +2,15 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { computeCotes } from "@/lib/scoring";
-import { getOrderedCompetitions, UPCOMING_HORIZON_DAYS } from "@/lib/competitions";
+import {
+  getOrderedCompetitions,
+  formatCompetitionDateRange,
+  UPCOMING_HORIZON_DAYS,
+} from "@/lib/competitions";
+import { getTeamsForm } from "@/lib/teamForm";
 import { submitPrediction } from "@/app/actions/predictions";
 import CompetitionSelector from "@/components/CompetitionSelector";
+import FormBadges from "@/components/FormBadges";
 
 const FORMAT_MAX: Record<string, number> = { BO1: 1, BO3: 2, BO5: 3 };
 
@@ -57,10 +63,18 @@ export default async function PronosCompetitionPage({
     grouped.set(day, [...(grouped.get(day) ?? []), match]);
   }
 
+  const teamIds = matches.flatMap((match) => [match.teamAId, match.teamBId]);
+  const formByTeam = await getTeamsForm(teamIds);
+
   return (
     <div className="p-4 space-y-6 max-w-2xl mx-auto">
       <div className="space-y-3">
-        <h1 className="text-xl font-bold">Mes Pronos — {competition.name}</h1>
+        <div>
+          <h1 className="text-xl font-bold">Mes Pronos — {competition.name}</h1>
+          <p className="text-xs text-neutral-500">
+            {formatCompetitionDateRange(competition.startDate, competition.endDate)}
+          </p>
+        </div>
         <CompetitionSelector
           competitions={competitions}
           activeSlug={competitionSlug}
@@ -105,6 +119,7 @@ export default async function PronosCompetitionPage({
                       {match.teamA.name} {favoriteIsA && <span className="text-yellow-500">★</span>}
                     </p>
                     <p className="text-xs text-neutral-400">Si vainqueur : {coteA} pts</p>
+                    <FormBadges form={formByTeam.get(match.teamAId)} />
                   </div>
                   <input
                     type="number"
@@ -130,6 +145,9 @@ export default async function PronosCompetitionPage({
                       {!favoriteIsA && <span className="text-yellow-500">★</span>} {match.teamB.name}
                     </p>
                     <p className="text-xs text-neutral-400">Si vainqueur : {coteB} pts</p>
+                    <div className="flex justify-end">
+                      <FormBadges form={formByTeam.get(match.teamBId)} />
+                    </div>
                   </div>
                 </div>
 

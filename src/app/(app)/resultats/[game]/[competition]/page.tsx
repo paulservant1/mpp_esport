@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { computePoints } from "@/lib/scoring";
-import { getOrderedCompetitions } from "@/lib/competitions";
+import { getOrderedCompetitions, formatCompetitionDateRange } from "@/lib/competitions";
 import CompetitionSelector from "@/components/CompetitionSelector";
 
 const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
@@ -49,7 +49,12 @@ export default async function ResultatsCompetitionPage({
   return (
     <div className="p-4 space-y-6 max-w-2xl mx-auto">
       <div className="space-y-3">
-        <h1 className="text-xl font-bold">Résultats — {competition.name}</h1>
+        <div>
+          <h1 className="text-xl font-bold">Résultats — {competition.name}</h1>
+          <p className="text-xs text-neutral-500">
+            {formatCompetitionDateRange(competition.startDate, competition.endDate)}
+          </p>
+        </div>
         <CompetitionSelector
           competitions={competitions}
           activeSlug={competitionSlug}

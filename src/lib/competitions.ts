@@ -51,3 +51,13 @@ export async function getOrderedCompetitions(
   // la page vide alors que des matchs sont bien programmés.
   return ordered.length > 0 ? ordered : orderedUnfiltered;
 }
+
+const dateRangeFormatter = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+
+/** "12 déc. – 18 déc." (ou juste "12 déc." si la date de fin est inconnue). */
+export function formatCompetitionDateRange(startDate: Date, endDate: Date | null): string {
+  const start = dateRangeFormatter.format(startDate);
+  if (!endDate) return start;
+  const end = dateRangeFormatter.format(endDate);
+  return start === end ? start : `${start} – ${end}`;
+}

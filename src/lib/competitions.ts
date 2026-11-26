@@ -8,12 +8,14 @@ export type CompetitionOption = { id: string; slug: string; name: string };
 export const UPCOMING_HORIZON_DAYS = 60;
 
 /**
- * Compétitions majeures d'un jeu qui ont au moins un match pertinent pour la
- * vue demandée, triées par pertinence : la compétition dont le prochain
- * match arrive le plus tôt en premier (SCHEDULED, dans les 2 prochains
- * mois), ou celle dont le dernier résultat est le plus récent (FINISHED).
- * Les ligues mineures/régionales remontées par PandaScore sont filtrées
- * (voir majorCompetitions.ts).
+ * Compétitions d'un jeu qui ont au moins un match pertinent pour la vue
+ * demandée, triées par pertinence : la compétition dont le prochain match
+ * arrive le plus tôt en premier (SCHEDULED, dans les 2 prochains mois), ou
+ * celle dont le dernier résultat est le plus récent (FINISHED). Les ligues
+ * mineures/régionales remontées par PandaScore sont filtrées en priorité
+ * (voir majorCompetitions.ts), mais si aucune grosse compétition n'existe
+ * dans la fenêtre on retombe sur la liste complète plutôt que de ne rien
+ * montrer.
  */
 export async function getOrderedCompetitions(
   gameId: string,
@@ -35,11 +37,17 @@ export async function getOrderedCompetitions(
 
   const seen = new Set<string>();
   const ordered: CompetitionOption[] = [];
+  const orderedUnfiltered: CompetitionOption[] = [];
   for (const match of matches) {
     if (seen.has(match.competition.id)) continue;
     seen.add(match.competition.id);
+    orderedUnfiltered.push(match.competition);
     if (!isMajorCompetition(gameSlug, match.competition.name)) continue;
     ordered.push(match.competition);
   }
-  return ordered;
+
+  // S'il n'y a aucune "grosse" compétition dans la fenêtre (ex. entre deux
+  // Majors/Worlds), mieux vaut montrer ce qui existe vraiment que de laisser
+  // la page vide alors que des matchs sont bien programmés.
+  return ordered.length > 0 ? ordered : orderedUnfiltered;
 }

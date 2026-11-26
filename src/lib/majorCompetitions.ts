@@ -15,6 +15,8 @@ export const MAJOR_COMPETITION_KEYWORDS: Record<string, string[]> = {
     "Game Changers",
     "Challengers",
     "Ascension",
+    "Kickoff",
+    "Convergence",
   ],
   lol: [
     "Worlds",
